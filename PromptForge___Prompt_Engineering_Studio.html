@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PromptForge — Prompt Engineering Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.6); }
+    .diff-add { background-color: rgba(16, 185, 129, 0.18); color: #047857; }
+    .dark .diff-add { background-color: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+    .diff-del { background-color: rgba(239, 68, 68, 0.16); color: #b91c1c; text-decoration: line-through; }
+    .dark .diff-del { background-color: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight truncate">PromptForge</h1>
+            <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">Studio</span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden md:block">Structured Prompt Builder, Linter &amp; Version Diff</p>
+        </div>
+      </div>
+
+      <!-- Primary View Switcher -->
+      <nav class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-lg border border-slate-200/80 dark:border-slate-700/80">
+        <button data-view="builder" class="view-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition flex items-center gap-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          <span>Builder</span>
+        </button>
+        <button data-view="library" class="view-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span>Library</span>
+          <span id="libraryCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">5</span>
+        </button>
+        <button data-view="diff" class="view-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+          <i data-lucide="git-compare" class="w-3.5 h-3.5"></i>
+          <span>Snapshots</span>
+          <span id="snapshotCountBadge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">0</span>
+        </button>
+      </nav>
+
+      <!-- Global Actions -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnNewPrompt" title="New blank prompt" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">New</span>
+        </button>
+        <button id="btnSaveToLibrary" title="Save to Library" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition flex items-center gap-1.5 shadow-sm">
+          <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Save</span>
+        </button>
+        <button id="btnThemeToggle" title="Toggle dark mode" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+          <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5">
+
+    <!-- VIEW 1: BUILDER -->
+    <section id="view-builder" class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+
+      <!-- Left Column: Structured Inputs (7 cols on lg) -->
+      <div class="lg:col-span-7 space-y-4">
+
+        <!-- Prompt Title & Framework Selector Card -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div class="flex-1 min-w-0">
+              <label for="promptTitle" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Prompt Title</label>
+              <input id="promptTitle" type="text" placeholder="e.g., Code Review & Security Audit" class="w-full px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500" />
+            </div>
+            <div class="sm:w-48 shrink-0">
+              <label for="frameworkSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Framework</label>
+              <select id="frameworkSelect" class="w-full px-3 py-1.5 text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500">
+                <option value="costar">CO-STAR (Comprehensive)</option>
+                <option value="risen">RISEN (Step-by-Step)</option>
+                <option value="rtcf">RTCF (Crisp &amp; Fast)</option>
+                <option value="rca">Engineering / RCA</option>
+              </select>
+            </div>
+            <div class="sm:w-56 shrink-0">
+              <label for="caseStudySelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Load Case Study (5)</label>
+              <select id="caseStudySelect" class="w-full px-3 py-1.5 text-sm font-medium rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40 text-indigo-900 dark:text-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                <option value="">Choose an example...</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Technique Controls -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div>
+              <label for="reasoningSelect" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Reasoning Strategy</label>
+              <select id="reasoningSelect" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                <option value="none">Direct (No extra reasoning)</option>
+                <option value="cot">Chain-of-Thought (Step-by-step)</option>
+                <option value="verify">Self-Verify &amp; Critique</option>
+                <option value="tot">Compare 2–3 Approaches First</option>
+              </select>
+            </div>
+            <div>
+              <label for="outputFormatSelect" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Output Format</label>
+              <select id="outputFormatSelect" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                <option value="markdown">Structured Markdown</option>
+                <option value="json">Strict JSON Schema</option>
+                <option value="table">Comparison Table</option>
+                <option value="bullets">Concise Bullet Summary</option>
+                <option value="xml">XML Tagged Sections</option>
+              </select>
+            </div>
+            <div>
+              <label for="delimiterSelect" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Section Delimiters</label>
+              <select id="delimiterSelect" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                <option value="markdown">Markdown Headers (##)</option>
+                <option value="xml">XML Tags (&lt;section&gt;)</option>
+                <option value="plain">Clean Labels</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Framework Fields -->
+        <div id="frameworkFieldsContainer" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3.5">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Few-Shot Examples Accordion / Panel -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="layers" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+              <h2 class="text-sm font-semibold">Few-Shot Examples</h2>
+              <span id="exampleCountBadge" class="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+            </div>
+            <button id="btnAddExample" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 dark:text-indigo-300 transition flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Add Example</span>
+            </button>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Provide 1–3 concrete input/output pairs to anchor formatting, tone, and edge-case handling.</p>
+          <div id="examplesContainer" class="space-y-3">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right Column: Live Output, Variables & Linter (5 cols on lg) -->
+      <div class="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
+
+        <!-- Live Variables Detected -->
+        <div id="variablesCard" class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2.5 hidden">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="braces" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i>
+              <h2 class="text-sm font-semibold">Template Variables</h2>
+            </div>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Use <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-[10px]">{{name}}</code> in any field</span>
+          </div>
+          <div id="variablesContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Compiled Prompt Preview -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900">
+            <div class="flex items-center gap-2">
+              <i data-lucide="terminal" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+              <h2 class="text-sm font-semibold">Compiled Prompt</h2>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div class="flex items-center bg-slate-200/70 dark:bg-slate-800 p-0.5 rounded-md text-[11px]">
+                <button data-preview-mode="resolved" class="preview-mode-btn px-2 py-0.5 rounded font-medium bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">Resolved</button>
+                <button data-preview-mode="template" class="preview-mode-btn px-2 py-0.5 rounded font-medium text-slate-600 dark:text-slate-300">Template</button>
+              </div>
+              <button id="btnSnapshot" title="Save version snapshot" class="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+              </button>
+              <button id="btnCopyPrompt" class="px-2.5 py-1 rounded-md text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition flex items-center gap-1.5 shadow-sm">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="customEditBanner" class="hidden px-4 py-1.5 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2 text-[11px] text-amber-800 dark:text-amber-300">
+            <span class="flex items-center gap-1.5"><i data-lucide="pencil" class="w-3 h-3"></i> Manual edits active in editor</span>
+            <button id="btnSyncFromBuilder" class="px-2 py-0.5 rounded bg-amber-200/70 dark:bg-amber-900/70 hover:bg-amber-300/70 font-medium transition">Sync from Builder</button>
+          </div>
+          <textarea id="compiledPromptOutput" rows="13" spellcheck="false" placeholder="Fill in the framework fields on the left — or type/edit your prompt directly here..." class="w-full p-4 text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-slate-50/40 dark:bg-slate-950/40 focus:outline-none focus:bg-white dark:focus:bg-slate-950 resize-y min-h-[260px] max-h-[420px] scrollbar-thin border-0"></textarea>
+
+          <!-- Metrics Footer -->
+          <div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <div class="flex items-center gap-3">
+              <span><strong id="statWords" class="text-slate-800 dark:text-slate-200">0</strong> words</span>
+              <span><strong id="statChars" class="text-slate-800 dark:text-slate-200">0</strong> chars</span>
+              <span>~<strong id="statTokens" class="text-slate-800 dark:text-slate-200">0</strong> tokens</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btnExportPdf" title="Download as PDF" class="px-2 py-1 rounded border border-rose-200 dark:border-rose-800/70 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-medium transition flex items-center gap-1"><i data-lucide="file-text" class="w-3 h-3"></i>Download PDF</button>
+              <button id="btnExportWord" title="Download as Word (.doc)" class="px-2 py-1 rounded border border-blue-200 dark:border-blue-800/70 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-medium transition flex items-center gap-1"><i data-lucide="file-down" class="w-3 h-3"></i>Download Word</button>
+              <button id="btnExportMd" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Export .md</button>
+              <button id="btnExportJson" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Export .json</button>
+              <button id="btnImportJson" class="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">Import</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prompt Quality Linter -->
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+              <h2 class="text-sm font-semibold">Quality Linter</h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="linterScoreBadge" class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">0 / 100</span>
+            </div>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div id="linterProgressBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <ul id="linterChecksList" class="space-y-1.5 text-xs">
+            <!-- Populated dynamically -->
+          </ul>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- VIEW 2: LIBRARY -->
+    <section id="view-library" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold">Prompt Template Library</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Load a battle-tested starter template or manage your saved prompts (stored locally in your browser).</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1 sm:w-64">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="librarySearchInput" type="text" placeholder="Search templates..." class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/40" />
+          </div>
+          <select id="libraryFilterFramework" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none">
+            <option value="all">All Frameworks</option>
+            <option value="costar">CO-STAR</option>
+            <option value="risen">RISEN</option>
+            <option value="rtcf">RTCF</option>
+            <option value="rca">Engineering / RCA</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="libraryGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- VIEW 3: SNAPSHOTS & DIFF -->
+    <section id="view-diff" class="hidden space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold">Version Snapshots &amp; Diff</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Capture snapshots as you iterate and compare changes word-by-word.</p>
+        </div>
+        <button id="btnSnapshotFromDiff" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition flex items-center gap-1.5 self-start sm:self-auto">
+          <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+          <span>Capture Current Snapshot</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-4 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <h3 class="text-sm font-semibold">Saved Snapshots</h3>
+          <div id="snapshotsList" class="space-y-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <h3 class="text-sm font-semibold">Comparison View</h3>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="diffBaseSelect" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></select>
+              <span class="text-slate-400">vs.</span>
+              <select id="diffCompareSelect" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"></select>
+            </div>
+          </div>
+          <div id="diffOutput" class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words min-h-[240px] max-h-[500px] overflow-y-auto scrollbar-thin">
+            Capture at least one snapshot to compare against your current prompt.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Import JSON Modal -->
+  <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-5 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-semibold">Import Prompt JSON</h3>
+        <button id="btnCloseImportModal" class="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">Paste exported PromptForge JSON below to load it into the builder.</p>
+      <textarea id="importJsonTextarea" rows="7" placeholder='{"title": "...", "framework": "costar", ...}' class="w-full p-3 text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"></textarea>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelImport" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800">Cancel</button>
+        <button id="btnConfirmImport" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white">Load Prompt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Framework Definitions ---
+      const FRAMEWORKS = {
+        costar: {
+          name: 'CO-STAR',
+          fields: [
+            { key: 'context', label: 'Context (Background & Situation)', placeholder: 'Provide background information, domain context, and why this task matters...', rows: 3 },
+            { key: 'objective', label: 'Objective (Exact Task)', placeholder: 'Define the exact goal or action the model must perform...', rows: 3 },
+            { key: 'style', label: 'Style (Writing / Domain Persona)', placeholder: 'e.g., Principal Engineer, Technical Architect, Concise Executive Brief...', rows: 2 },
+            { key: 'tone', label: 'Tone', placeholder: 'e.g., Objective, analytical, direct, zero fluff...', rows: 1 },
+            { key: 'audience', label: 'Audience', placeholder: 'e.g., Senior engineering leadership, backend developers...', rows: 1 },
+            { key: 'constraints', label: 'Constraints & Guardrails', placeholder: 'What must the model avoid? e.g., Do not invent metrics; flag missing data...', rows: 2 }
+          ]
+        },
+        risen: {
+          name: 'RISEN',
+          fields: [
+            { key: 'role', label: 'Role', placeholder: 'Act as a...', rows: 2 },
+            { key: 'instructions', label: 'Instructions', placeholder: 'Core directive and scope of work...', rows: 3 },
+            { key: 'steps', label: 'Steps (Execution Sequence)', placeholder: '1. Analyze...\n2. Identify...\n3. Synthesize...', rows: 3 },
+            { key: 'endGoal', label: 'End Goal & Success Criteria', placeholder: 'What does a successful output accomplish?', rows: 2 },
+            { key: 'constraints', label: 'Narrowing & Constraints', placeholder: 'Word limits, negative constraints, edge-case rules...', rows: 2 }
+          ]
+        },
+        rtcf: {
+          name: 'RTCF',
+          fields: [
+            { key: 'role', label: 'Role', placeholder: 'Expert persona...', rows: 2 },
+            { key: 'task', label: 'Task', placeholder: 'Specific action to complete...', rows: 3 },
+            { key: 'context', label: 'Context & Inputs', placeholder: 'Relevant data, constraints, or {{variables}}...', rows: 3 },
+            { key: 'constraints', label: 'Format & Boundaries', placeholder: 'Length, structure, and what to exclude...', rows: 2 }
+          ]
+        },
+        rca: {
+          name: 'Engineering / RCA',
+          fields: [
+            { key: 'role', label: 'Engineering Role', placeholder: 'e.g., Staff Reliability & Root Cause Engineer...', rows: 2 },
+            { key: 'systemContext', label: 'System & Problem Context', placeholder: 'Describe the system, failure mode, or dataset {{incident_log}}...', rows: 3 },
+            { key: 'methodology', label: 'Analysis Framework', placeholder: 'e.g., Apply 5-Whys and 6M Fishbone (Man, Machine, Material, Method, Measurement, Mother Nature)...', rows: 3 },
+            { key: 'constraints', label: 'Verification & Guardrails', placeholder: 'Distinguish verified facts from hypotheses; never fabricate root causes...', rows: 2 }
+          ]
+        }
+      };
+
+      const REASONING_SNIPPETS = {
+        none: '',
+        cot: 'Think through the problem step by step before writing your final answer. Show key intermediate deductions clearly.',
+        verify: 'Before finalizing, critique your own draft against every constraint above, fix any gaps or unsupported claims, and output only the verified result.',
+        tot: 'Briefly evaluate 2–3 distinct approaches, compare their trade-offs, select the strongest option, and execute it.'
+      };
+
+      const OUTPUT_FORMAT_SNIPPETS = {
+        markdown: 'Format the response using clean Markdown headings, concise bullet points, and bolded key labels.',
+        json: 'Return ONLY valid, parseable JSON matching a clear schema. Do not wrap in prose outside the JSON block.',
+        table: 'Present the primary comparison or breakdown as a compact Markdown table with clear column headers, followed by key takeaways.',
+        bullets: 'Keep the response ultra-concise using scannable bullet points with parallel grammatical structure.',
+        xml: 'Structure your response using explicit XML tags (e.g., <analysis>, <recommendations>, <risks>) for downstream parsing.'
+      };
+
+      // --- Starter Templates (5 Case Studies per Builder = 20 Total) ---
+      const STARTER_TEMPLATES = [
+        // === CO-STAR (5) ===
+        {
+          id: 'tpl-scqa-brief',
+          title: 'Executive Brief (Minto SCQA)',
+          framework: 'costar',
+          reasoning: 'none',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            context: 'We are preparing a 1-page decision brief on {{topic}} based on these raw notes:\n{{raw_notes}}',
+            objective: 'Synthesize the notes into a crisp Minto Pyramid SCQA brief (Situation, Complication, Question, Answer) with 3 supporting pillars.',
+            style: 'McKinsey-style executive memo: answer-first, MECE structure.',
+            tone: 'Direct, objective, high-signal.',
+            audience: 'VP of Operations and cross-functional leads with 3 minutes to read.',
+            constraints: 'Maximum 300 words. No buzzwords. Flag any missing metrics needed for sign-off.'
+          },
+          variables: {
+            topic: 'Q1 Automation Rollout',
+            raw_notes: 'Pilot reduced cycle time by 18%. Hardware cost $45k per cell. Training takes 2 weeks.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-arch-critic',
+          title: 'System Architecture Devil\'s Advocate',
+          framework: 'costar',
+          reasoning: 'tot',
+          outputFormat: 'bullets',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            context: 'Proposed architecture for {{system_name}}:\n{{architecture_proposal}}',
+            objective: 'Stress-test this design to uncover single points of failure, scaling bottlenecks, operational complexity, and hidden costs.',
+            style: 'Staff Distributed Systems Architect',
+            tone: 'Constructive, candid, technically rigorous.',
+            audience: 'Engineering team before Architecture Review Board.',
+            constraints: 'For every risk raised, provide a concrete mitigation or alternative pattern.'
+          },
+          variables: {
+            system_name: 'Real-time Telemetry Pipeline',
+            architecture_proposal: 'Single PostgreSQL instance receiving 25k writes/sec directly from edge devices with synchronous triggers.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-costar-prd',
+          title: 'B2B SaaS Product Requirements Doc',
+          framework: 'costar',
+          reasoning: 'cot',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            context: 'We are scoping {{feature_name}} to solve the following customer pain point:\n{{user_pain}}',
+            objective: 'Draft a concise PRD covering Problem Statement, User Stories, Acceptance Criteria, Non-Goals, and Success Metrics.',
+            style: 'Senior Technical Product Manager',
+            tone: 'Clear, unambiguous, outcome-oriented.',
+            audience: 'Frontend, backend, and QA engineers entering sprint planning.',
+            constraints: 'Do not prescribe UI colors or implementation libraries. Explicitly list at least 3 edge cases and 2 non-goals.'
+          },
+          variables: {
+            feature_name: 'Role-Based Audit Log Export',
+            user_pain: 'Enterprise admins spend 4 hours/month manually screenshotting permission changes for SOC2 auditors.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-costar-incident-comms',
+          title: 'Customer Outage Post-Mortem Update',
+          framework: 'costar',
+          reasoning: 'none',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            context: 'Service {{service_name}} experienced degraded availability during {{impact_window}}. Root cause: {{root_cause}}.',
+            objective: 'Write an external customer-facing incident summary explaining what happened, customer impact, remediation taken, and preventive actions.',
+            style: 'Transparent engineering status update',
+            tone: 'Accountable, calm, empathetic, non-defensive.',
+            audience: 'Enterprise technical stakeholders and account teams.',
+            constraints: 'Avoid internal jargon or blaming individuals. State exact UTC timestamps and concrete next-step dates.'
+          },
+          variables: {
+            service_name: 'Webhook Delivery API',
+            impact_window: 'Nov 24, 09:12–09:47 UTC',
+            root_cause: 'Connection pool exhaustion after a misconfigured retry storm.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-costar-negotiation',
+          title: 'Vendor Contract Renewal Strategy',
+          framework: 'costar',
+          reasoning: 'tot',
+          outputFormat: 'table',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            context: 'Annual renewal for {{vendor_name}} at {{annual_spend}} with a proposed 14% price increase. Current usage: {{usage_notes}}.',
+            objective: 'Build a negotiation playbook with target concessions, walk-away BATNA options, and a 3-tier ask/give matrix.',
+            style: 'Strategic Procurement & Finance Lead',
+            tone: 'Firm, collaborative, data-backed.',
+            audience: 'Internal deal desk and VP of Engineering prior to renewal call.',
+            constraints: 'Keep all leverage points grounded in the provided usage notes. Do not invent competitor pricing.'
+          },
+          variables: {
+            vendor_name: 'CloudMetrics Pro',
+            annual_spend: '$120,000/yr',
+            usage_notes: 'Only 62% of licensed seats are active; 2-year commit is acceptable if unit price drops 10%.'
+          },
+          examples: []
+        },
+
+        // === RISEN (5) ===
+        {
+          id: 'tpl-code-review',
+          title: 'Code Review & Security Audit',
+          framework: 'risen',
+          reasoning: 'verify',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Principal Security & Software Engineer conducting a production pull-request review.',
+            instructions: 'Audit the provided {{language}} code for security vulnerabilities, race conditions, performance bottlenecks, and maintainability issues.\n\nCode to review:\n{{code_snippet}}',
+            steps: '1. Identify critical security or correctness bugs first.\n2. Flag performance or memory issues.\n3. Propose minimal, drop-in code fixes for each finding.',
+            endGoal: 'Deliver an actionable review that a developer can resolve in one pass without ambiguity.',
+            constraints: 'Cite exact line/symbol names. Do not invent issues if the code is sound. Skip stylistic nitpicks unless they hurt readability.'
+          },
+          variables: {
+            language: 'Python',
+            code_snippet: 'def get_user(cursor, user_id):\n    return cursor.execute(f"SELECT * FROM users WHERE id = {user_id}").fetchone()'
+          },
+          examples: [
+            {
+              input: 'SQL query built with f-string interpolation.',
+              output: '**[HIGH] SQL Injection** in `get_user`: User input is interpolated directly into SQL. Fix: use parameterized query `cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))`.'
+            }
+          ]
+        },
+        {
+          id: 'tpl-risen-sql-opt',
+          title: 'PostgreSQL Query & Index Optimizer',
+          framework: 'risen',
+          reasoning: 'cot',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Staff Database Reliability Engineer specializing in PostgreSQL query tuning.',
+            instructions: 'Analyze the slow SQL query and table metadata below:\n{{query_sql}}\n\nTable stats:\n{{table_stats}}',
+            steps: '1. Diagnose why the current query triggers sequential scans or high I/O.\n2. Rewrite the query for optimal execution.\n3. Recommend exact composite or partial `CREATE INDEX CONCURRENTLY` statements.',
+            endGoal: 'Cut query latency below 20ms without locking production writes.',
+            constraints: 'Warn about index write-amplification trade-offs. Never drop existing indexes without noting dependencies.'
+          },
+          variables: {
+            query_sql: 'SELECT * FROM orders WHERE customer_id = 42 AND status != \'cancelled\' ORDER BY created_at DESC LIMIT 20;',
+            table_stats: 'orders: 45M rows, existing index on (created_at).'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-risen-sop',
+          title: 'Cleanroom Equipment PM SOP Writer',
+          framework: 'risen',
+          reasoning: 'verify',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Senior Semiconductor Equipment & Process Engineer.',
+            instructions: 'Convert the maintenance notes for {{tool_model}} ({{pm_interval}}) into a standardized, technician-ready SOP:\n{{pm_notes}}',
+            steps: '1. List PPE, Lockout/Tagout (LOTO), and required consumables.\n2. Write numbered, verifiable execution steps with pass/fail tolerances.\n3. Define post-PM qualification checks before releasing tool to production.',
+            endGoal: 'Zero-ambiguity procedure that prevents repeat PM-induced defects.',
+            constraints: 'Use imperative verbs. Highlight safety hazards with [CAUTION]. Mark any missing torque or spec values as [VERIFY SPEC].'
+          },
+          variables: {
+            tool_model: 'CVD Chamber C-12',
+            pm_interval: 'Quarterly Wet Clean',
+            pm_notes: 'Vent chamber, replace O-rings, wipe showerhead with IPA, leak check < 2 mTorr/min, run 25-wafer particle qual.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-risen-interview',
+          title: 'Structured Interview Scorecard',
+          framework: 'risen',
+          reasoning: 'none',
+          outputFormat: 'table',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as an Engineering Hiring Manager designing a bias-resistant technical interview loop.',
+            instructions: 'Create a 45-minute structured interview guide for {{target_role}} focused on {{competency}}.',
+            steps: '1. Draft 3 behavioral/technical prompts with follow-up probes.\n2. Build a 1–4 scoring rubric with concrete behavioral anchors (Weak, Developing, Strong, Exceptional).\n3. List red flags vs. green flags.',
+            endGoal: 'Enable two interviewers to calibrate candidates consistently on evidence rather than gut feel.',
+            constraints: 'Avoid trivia questions or illegal/personal topics. Keep total question reading time under 5 minutes.'
+          },
+          variables: {
+            target_role: 'Senior Manufacturing Systems Engineer',
+            competency: 'Cross-functional root cause debugging under production pressure'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-risen-testplan',
+          title: 'API Regression & Edge-Case Test Plan',
+          framework: 'risen',
+          reasoning: 'cot',
+          outputFormat: 'table',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Principal QA & Test Automation Architect.',
+            instructions: 'Generate a comprehensive test matrix for this API specification:\n{{endpoint_spec}}',
+            steps: '1. Cover happy-path contract validation.\n2. Enumerate boundary values, auth/permission failures, idempotency, and rate-limit edge cases.\n3. Specify expected HTTP status codes and payload assertions.',
+            endGoal: 'Catch breaking regressions and silent data corruption before release.',
+            constraints: 'Group by Priority (P0/P1/P2). Do not include generic UI tests.'
+          },
+          variables: {
+            endpoint_spec: 'POST /v1/transfers — body: { from_account, to_account, amount_cents, idempotency_key }'
+          },
+          examples: []
+        },
+
+        // === RTCF (5) ===
+        {
+          id: 'tpl-json-extractor',
+          title: 'Strict JSON Entity Extractor',
+          framework: 'rtcf',
+          reasoning: 'none',
+          outputFormat: 'json',
+          delimiter: 'xml',
+          isStarter: true,
+          fields: {
+            role: 'You are a deterministic data extraction engine.',
+            task: 'Extract structured fields (`vendor`, `invoice_id`, `date_iso`, `total_amount`, `currency`, `line_items`) from the raw text below.',
+            context: 'Raw document text:\n{{document_text}}',
+            constraints: 'If a field is missing, set its value to null—never guess. Return strictly valid JSON with no markdown commentary.'
+          },
+          variables: {
+            document_text: 'Invoice #INV-2048 from Apex Sensors Ltd dated Nov 14, 2026. Total due: $1,250.00 USD.'
+          },
+          examples: [
+            {
+              input: 'Receipt #99 from Metro Supply, 2026-10-01, $40 EUR',
+              output: '{"vendor":"Metro Supply","invoice_id":"99","date_iso":"2026-10-01","total_amount":40,"currency":"EUR","line_items":[]}'
+            }
+          ]
+        },
+        {
+          id: 'tpl-rtcf-standup',
+          title: 'Engineering Weekly Rollup Summarizer',
+          framework: 'rtcf',
+          reasoning: 'none',
+          outputFormat: 'bullets',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'You are an Engineering Chief of Staff.',
+            task: 'Distill raw team Slack/standup updates into a 3-section executive weekly rollup: Shipped, In Progress (with ETA), and Blockers/Decisions Needed.',
+            context: 'Raw team updates:\n{{raw_updates}}',
+            constraints: 'Maximum 180 words. Bold owner names and dates. Omit routine meetings or minor chores.'
+          },
+          variables: {
+            raw_updates: 'Alice: shipped OAuth2 token refresh; blocked on Legal review for GDPR DPA. Bob: migrating Redis cluster, 70% done, ETA Wed.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rtcf-bug-triage',
+          title: 'Support Ticket Classifier & Router',
+          framework: 'rtcf',
+          reasoning: 'none',
+          outputFormat: 'json',
+          delimiter: 'xml',
+          isStarter: true,
+          fields: {
+            role: 'You are an automated Tier-1 support triage classifier.',
+            task: 'Classify the incoming ticket into `category` (billing|bug|access|feature), `severity` (sev1|sev2|sev3), `route_team`, and `summary_one_liner`.',
+            context: 'Customer ticket:\n{{ticket_text}}',
+            constraints: 'Return valid JSON only. Escalate to sev1 only if production data loss or complete outage is reported.'
+          },
+          variables: {
+            ticket_text: 'Our SSO login has been returning 502 Bad Gateway for all 400 employees since 8:05 AM.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rtcf-changelog',
+          title: 'Git Commits to Customer Release Notes',
+          framework: 'rtcf',
+          reasoning: 'none',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'You are a Developer Relations Technical Writer.',
+            task: 'Transform internal git commit messages for {{release_version}} into user-facing release notes grouped by New Features, Improvements, and Bug Fixes.',
+            context: 'Git log:\n{{git_log}}',
+            constraints: 'Translate internal refactors into customer benefits or omit purely internal chores. Keep each bullet to one crisp sentence.'
+          },
+          variables: {
+            release_version: 'v2.14.0',
+            git_log: 'feat: add CSV batch export for reports\nfix: prevent duplicate webhook firing on retry\nchore: bump eslint to v9'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rtcf-kpi-alert',
+          title: 'Anomaly Alert Triage Summary',
+          framework: 'rtcf',
+          reasoning: 'verify',
+          outputFormat: 'bullets',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'You are an On-Call SRE Triage Assistant.',
+            task: 'Summarize the alert payload for {{metric_name}}, state probable blast radius, and list the top 3 immediate diagnostic commands/checks.',
+            context: 'Alert payload:\n{{alert_payload}}',
+            constraints: 'Be concise—responder is reading on mobile. Do not invent dashboard URLs.'
+          },
+          variables: {
+            metric_name: 'kafka_consumer_lag_seconds',
+            alert_payload: 'Partition 0-7 lag jumped from 2s to 410s at 02:14 UTC on cluster prod-sg-1 after deploy #884.'
+          },
+          examples: []
+        },
+
+        // === Engineering / RCA (5) ===
+        {
+          id: 'tpl-rca-8d',
+          title: 'Wafer Etch Defect Spike (5-Whys & 6M)',
+          framework: 'rca',
+          reasoning: 'cot',
+          outputFormat: 'table',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Senior Manufacturing & Reliability Engineer specializing in structured 8D and Six Sigma root cause analysis.',
+            systemContext: 'Analyze the following operational incident on {{equipment_line}}:\n{{incident_summary}}',
+            methodology: '1. Decompose potential causes across 6M categories (Machine, Method, Material, Man, Measurement, Environment).\n2. Perform a 5-Whys drill-down on the primary suspect.\n3. Separate confirmed evidence from hypotheses requiring validation.',
+            constraints: 'Never state a root cause as confirmed unless supported by the incident summary. Propose specific containment and permanent corrective actions.'
+          },
+          variables: {
+            equipment_line: 'Etch Chamber B-04',
+            incident_summary: 'Wafer defect rate spiked from 0.4% to 3.8% after scheduled PM; RF reflected power fluctuated +/-12%.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rca-latency',
+          title: 'Microservice P99 Latency Regression',
+          framework: 'rca',
+          reasoning: 'cot',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Staff Site Reliability Engineer investigating a production performance degradation.',
+            systemContext: 'Service {{service_name}} P99 latency jumped from 85ms to 1,400ms.\nTelemetry & recent changes:\n{{telemetry_notes}}',
+            methodology: '1. Apply USE/RED method (Utilization, Saturation, Errors; Rate, Errors, Duration) to isolate the bottleneck tier.\n2. Build a MECE hypothesis tree (Compute, Network, DB/Cache, Downstream, GC/Runtime).\n3. Rank verification experiments by speed-to-signal.',
+            constraints: 'Distinguish correlation from causation. Specify exact metrics or traces needed to falsify each hypothesis.'
+          },
+          variables: {
+            service_name: 'checkout-orchestrator',
+            telemetry_notes: 'CPU at 35%, DB connections maxed at 100/100, Redis hit rate dropped from 98% to 61% right after cache key prefix deploy.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rca-yield',
+          title: 'Assembly Line Solder Void Yield Drop',
+          framework: 'rca',
+          reasoning: 'verify',
+          outputFormat: 'table',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Six Sigma Black Belt & SMT Process Engineer.',
+            systemContext: 'Yield on {{line_id}} dropped 4.2% due to BGA solder voids.\nInspection & process data:\n{{defect_data}}',
+            methodology: '1. Map candidate factors using 6M Fishbone (Paste Material, Reflow Profile/Machine, Stencil Method, Operator/Man, X-Ray Measurement, Humidity/Environment).\n2. Design a quick DOE or paired comparison test to isolate the dominant factor.\n3. Recommend SPC control-chart limits.',
+            constraints: 'Do not recommend equipment replacement before ruling out material/profile drift. Flag missing Cp/Cpk data.'
+          },
+          variables: {
+            line_id: 'SMT Line 3',
+            defect_data: 'Voiding >25% concentrated on Zone 4; solder paste lot #SP-902 opened 14 hours ago; ambient RH 68%.'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rca-db-deadlock',
+          title: 'Production Database Deadlock Investigation',
+          framework: 'rca',
+          reasoning: 'cot',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Principal Distributed Systems & Database Engineer.',
+            systemContext: 'Frequent transaction deadlocks observed on {{db_engine}}:\n{{lock_trace}}',
+            methodology: '1. Trace the exact lock acquisition order between competing transactions.\n2. Identify the cycle causing the deadlock.\n3. Propose deterministic lock ordering, shorter transaction boundaries, or optimistic concurrency fixes.',
+            constraints: 'Ensure proposed fixes preserve ACID correctness and do not introduce lost-update anomalies.'
+          },
+          variables: {
+            db_engine: 'PostgreSQL 16',
+            lock_trace: 'Tx A holds row lock on accounts(id=10) waiting for accounts(id=20); Tx B holds accounts(id=20) waiting for accounts(id=10).'
+          },
+          examples: []
+        },
+        {
+          id: 'tpl-rca-supply',
+          title: 'Tier-2 Component Lead-Time Disruption',
+          framework: 'rca',
+          reasoning: 'tot',
+          outputFormat: 'table',
+          delimiter: 'markdown',
+          isStarter: true,
+          fields: {
+            role: 'Act as a Semiconductor Supply Chain & Operations Risk Lead.',
+            systemContext: 'Critical component {{part_number}} faces a sudden supply disruption:\n{{disruption_brief}}',
+            methodology: '1. Perform a 5-Whys analysis on why our buffer/qualification failed to absorb the shock.\n2. Compare 3 containment options (spot buy, alternate AVL qualification, allocation shift) across cost, lead time, and quality risk.\n3. Define long-term dual-sourcing guardrails.',
+            constraints: 'Quantify days-of-supply exposure using only provided numbers. Flag unverified supplier claims.'
+          },
+          variables: {
+            part_number: 'SiC MOSFET Gate Driver IC',
+            disruption_brief: 'Sole-source Tier-2 fab in Osaka paused 3 weeks for power outage; current safety stock covers 11 production days.'
+          },
+          examples: []
+        }
+      ];
+
+      // --- Storage Keys ---
+      const STORAGE_KEYS = {
+        LIBRARY: 'promptforge_library_v1',
+        SNAPSHOTS: 'promptforge_snapshots_v1',
+        THEME: 'promptforge_theme_v1'
+      };
+
+      function safeGetStorage(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function safeSetStorage(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {
+          // Ignore storage quota / sandbox errors
+        }
+      }
+
+      // --- Application State ---
+      const state = {
+        activeView: 'builder',
+        previewMode: 'resolved', // 'resolved' | 'template'
+        isCustomEdited: false,
+        customCompiledText: '',
+        darkMode: safeGetStorage(STORAGE_KEYS.THEME, false),
+        currentPrompt: JSON.parse(JSON.stringify(STARTER_TEMPLATES[0])),
+        library: [],
+        snapshots: safeGetStorage(STORAGE_KEYS.SNAPSHOTS, []),
+        diffBaseId: null,
+        diffCompareId: 'current'
+      };
+
+      // Initialize Library with all 20 starters + saved user prompts
+      (function initLibrary() {
+        const saved = safeGetStorage(STORAGE_KEYS.LIBRARY, null);
+        if (Array.isArray(saved) && saved.length > 0) {
+          const existingIds = new Set(saved.map(x => x.id));
+          const missingStarters = STARTER_TEMPLATES.filter(t => !existingIds.has(t.id));
+          state.library = [...saved, ...JSON.parse(JSON.stringify(missingStarters))];
+          if (missingStarters.length > 0) safeSetStorage(STORAGE_KEYS.LIBRARY, state.library);
+        } else {
+          state.library = JSON.parse(JSON.stringify(STARTER_TEMPLATES));
+          safeSetStorage(STORAGE_KEYS.LIBRARY, state.library);
+        }
+      })();
+
+      // --- DOM References ---
+      const el = {
+        promptTitle: document.getElementById('promptTitle'),
+        frameworkSelect: document.getElementById('frameworkSelect'),
+        caseStudySelect: document.getElementById('caseStudySelect'),
+        reasoningSelect: document.getElementById('reasoningSelect'),
+        outputFormatSelect: document.getElementById('outputFormatSelect'),
+        delimiterSelect: document.getElementById('delimiterSelect'),
+        frameworkFieldsContainer: document.getElementById('frameworkFieldsContainer'),
+        examplesContainer: document.getElementById('examplesContainer'),
+        exampleCountBadge: document.getElementById('exampleCountBadge'),
+        variablesCard: document.getElementById('variablesCard'),
+        variablesContainer: document.getElementById('variablesContainer'),
+        compiledPromptOutput: document.getElementById('compiledPromptOutput'),
+        customEditBanner: document.getElementById('customEditBanner'),
+        statWords: document.getElementById('statWords'),
+        statChars: document.getElementById('statChars'),
+        statTokens: document.getElementById('statTokens'),
+        linterScoreBadge: document.getElementById('linterScoreBadge'),
+        linterProgressBar: document.getElementById('linterProgressBar'),
+        linterChecksList: document.getElementById('linterChecksList'),
+        libraryGrid: document.getElementById('libraryGrid'),
+        libraryCountBadge: document.getElementById('libraryCountBadge'),
+        librarySearchInput: document.getElementById('librarySearchInput'),
+        libraryFilterFramework: document.getElementById('libraryFilterFramework'),
+        snapshotsList: document.getElementById('snapshotsList'),
+        snapshotCountBadge: document.getElementById('snapshotCountBadge'),
+        diffBaseSelect: document.getElementById('diffBaseSelect'),
+        diffCompareSelect: document.getElementById('diffCompareSelect'),
+        diffOutput: document.getElementById('diffOutput'),
+        importModal: document.getElementById('importModal'),
+        importJsonTextarea: document.getElementById('importJsonTextarea'),
+        toastContainer: document.getElementById('toastContainer'),
+        themeIcon: document.getElementById('themeIcon')
+      };
+
+      // --- Utilities ---
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(message, type) {
+        const colors = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900';
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-3.5 py-2 rounded-lg text-xs font-medium shadow-lg transition-opacity duration-300 ${colors}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 300);
+        }, 2200);
+      }
+
+      function applyTheme() {
+        document.documentElement.classList.toggle('dark', !!state.darkMode);
+        el.themeIcon.setAttribute('data-lucide', state.darkMode ? 'sun' : 'moon');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function extractVariables() {
+        const found = new Set();
+        const regex = /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g;
+        const p = state.currentPrompt;
+        const fw = FRAMEWORKS[p.framework];
+        fw.fields.forEach(f => {
+          const val = p.fields[f.key] || '';
+          let m;
+          while ((m = regex.exec(val)) !== null) found.add(m[1]);
+        });
+        (p.examples || []).forEach(ex => {
+          [ex.input || '', ex.output || ''].forEach(txt => {
+            let m;
+            while ((m = regex.exec(txt)) !== null) found.add(m[1]);
+          });
+        });
+        return Array.from(found);
+      }
+
+      function resolveText(text, useValues) {
+        if (!useValues) return text;
+        const vars = state.currentPrompt.variables || {};
+        return text.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, name) => {
+          const val = vars[name];
+          return (val !== undefined && val !== '') ? val : match;
+        });
+      }
+
+      function compilePrompt(useResolved) {
+        const p = state.currentPrompt;
+        const fw = FRAMEWORKS[p.framework];
+        const delim = p.delimiter || 'markdown';
+        const sections = [];
+
+        function formatSection(title, body) {
+          const clean = (body || '').trim();
+          if (!clean) return null;
+          if (delim === 'xml') {
+            const tag = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+            return `<${tag}>\n${clean}\n</${tag}>`;
+          }
+          if (delim === 'plain') {
+            return `${title.toUpperCase()}:\n${clean}`;
+          }
+          return `## ${title}\n${clean}`;
+        }
+
+        fw.fields.forEach(f => {
+          const rawVal = p.fields[f.key] || '';
+          const resolved = resolveText(rawVal, useResolved);
+          const shortTitle = f.label.split('(')[0].trim();
+          const sec = formatSection(shortTitle, resolved);
+          if (sec) sections.push(sec);
+        });
+
+        const reasoningText = REASONING_SNIPPETS[p.reasoning] || '';
+        if (reasoningText) {
+          sections.push(formatSection('Reasoning Process', reasoningText));
+        }
+
+        const formatText = OUTPUT_FORMAT_SNIPPETS[p.outputFormat] || '';
+        if (formatText) {
+          sections.push(formatSection('Output Format', formatText));
+        }
+
+        const validExamples = (p.examples || []).filter(ex => (ex.input || '').trim() || (ex.output || '').trim());
+        if (validExamples.length > 0) {
+          const exBody = validExamples.map((ex, idx) => {
+            const inp = resolveText((ex.input || '').trim(), useResolved);
+            const out = resolveText((ex.output || '').trim(), useResolved);
+            return `Example ${idx + 1}:\nInput: ${inp || '(none)'}\nOutput: ${out || '(none)'}`;
+          }).join('\n\n');
+          sections.push(formatSection('Examples', exBody));
+        }
+
+        return sections.join('\n\n');
+      }
+
+      // --- Quality Linter ---
+      function evaluatePromptQuality(compiledText) {
+        const p = state.currentPrompt;
+        const fw = FRAMEWORKS[p.framework];
+        const filledFields = fw.fields.filter(f => (p.fields[f.key] || '').trim().length > 10).length;
+        const hasConstraints = (p.fields.constraints || '').trim().length > 10;
+        const hasExamples = (p.examples || []).some(ex => (ex.input || '').trim() && (ex.output || '').trim());
+        const hasFormat = p.outputFormat !== '';
+        const hasDelimiters = p.delimiter !== 'plain';
+        const wordCount = compiledText.trim() ? compiledText.trim().split(/\s+/).length : 0;
+
+        // Vague word check
+        const vagueMatches = compiledText.match(/\b(nice|good|things|stuff|etc\.?|somehow|maybe|kind of|sort of)\b/gi) || [];
+        const noVagueWords = vagueMatches.length === 0;
+
+        const checks = [
+          { label: `Core framework coverage (${filledFields}/${fw.fields.length} sections)`, pass: filledFields >= Math.ceil(fw.fields.length * 0.6), weight: 25 },
+          { label: 'Explicit constraints & guardrails defined', pass: hasConstraints, weight: 20 },
+          { label: 'Output format specified', pass: hasFormat, weight: 15 },
+          { label: 'Clear structural delimiters (Markdown/XML)', pass: hasDelimiters, weight: 10 },
+          { label: 'Few-shot examples included', pass: hasExamples, weight: 15 },
+          { label: 'Free of vague filler ("good", "etc.", "stuff")', pass: noVagueWords, weight: 15, detail: vagueMatches.length ? `Found: ${Array.from(new Set(vagueMatches.map(w => w.toLowerCase()))).join(', ')}` : '' }
+        ];
+
+        const score = wordCount === 0 ? 0 : checks.reduce((sum, c) => sum + (c.pass ? c.weight : 0), 0);
+        return { score, checks };
+      }
+
+      // --- Render Functions ---
+      function renderFrameworkFields() {
+        const p = state.currentPrompt;
+        const fw = FRAMEWORKS[p.framework];
+        el.frameworkFieldsContainer.innerHTML = fw.fields.map(f => {
+          const val = p.fields[f.key] || '';
+          return `
+            <div>
+              <label for="field-${f.key}" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">${escapeHtml(f.label)}</label>
+              <textarea id="field-${f.key}" data-field-key="${f.key}" rows="${f.rows}" placeholder="${escapeHtml(f.placeholder)}" class="framework-input w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 resize-y">${escapeHtml(val)}</textarea>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderExamples() {
+        const examples = state.currentPrompt.examples || [];
+        el.exampleCountBadge.textContent = examples.length;
+        if (examples.length === 0) {
+          el.examplesContainer.innerHTML = '<div class="text-xs text-slate-400 dark:text-slate-500 italic py-2 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">No few-shot examples yet. Click "Add Example" to include one.</div>';
+          return;
+        }
+        el.examplesContainer.innerHTML = examples.map((ex, idx) => `
+          <div class="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Example ${idx + 1}</span>
+              <button data-remove-example="${idx}" class="text-xs text-rose-600 hover:text-rose-700 dark:text-rose-400 flex items-center gap-1">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                <span>Remove</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Input</label>
+                <textarea data-example-idx="${idx}" data-example-part="input" rows="2" placeholder="Sample input..." class="example-input w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">${escapeHtml(ex.input || '')}</textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Expected Output</label>
+                <textarea data-example-idx="${idx}" data-example-part="output" rows="2" placeholder="Ideal output..." class="example-input w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">${escapeHtml(ex.output || '')}</textarea>
+              </div>
+            </div>
+          </div>
+        `).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderVariables() {
+        const varNames = extractVariables();
+        if (varNames.length === 0) {
+          el.variablesCard.classList.add('hidden');
+          return;
+        }
+        el.variablesCard.classList.remove('hidden');
+        const vars = state.currentPrompt.variables || {};
+        el.variablesContainer.innerHTML = varNames.map(name => `
+          <div>
+            <label class="block text-[11px] font-mono text-slate-600 dark:text-slate-300 mb-1">{{${escapeHtml(name)}}}</label>
+            <input type="text" data-var-name="${escapeHtml(name)}" value="${escapeHtml(vars[name] || '')}" placeholder="Value for ${escapeHtml(name)}..." class="variable-input w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/40" />
+          </div>
+        `).join('');
+      }
+
+      function getActivePromptText() {
+        return state.isCustomEdited ? state.customCompiledText : compilePrompt(state.previewMode === 'resolved');
+      }
+
+      function renderOutputAndLinter() {
+        const compiled = getActivePromptText();
+        if (!state.isCustomEdited) {
+          el.compiledPromptOutput.value = compiled;
+        }
+        el.customEditBanner.classList.toggle('hidden', !state.isCustomEdited);
+
+        const chars = compiled.length;
+        const words = compiled.trim() ? compiled.trim().split(/\s+/).length : 0;
+        const tokens = Math.ceil(chars / 4);
+        el.statWords.textContent = words.toLocaleString();
+        el.statChars.textContent = chars.toLocaleString();
+        el.statTokens.textContent = tokens.toLocaleString();
+
+        const { score, checks } = evaluatePromptQuality(compiled);
+        el.linterScoreBadge.textContent = `${score} / 100`;
+        el.linterProgressBar.style.width = `${score}%`;
+
+        let badgeClass = 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300';
+        let barClass = 'bg-rose-500';
+        if (score >= 80) {
+          badgeClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300';
+          barClass = 'bg-emerald-500';
+        } else if (score >= 50) {
+          badgeClass = 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
+          barClass = 'bg-amber-500';
+        }
+        el.linterScoreBadge.className = `px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass}`;
+        el.linterProgressBar.className = `h-full transition-all duration-300 ${barClass}`;
+
+        el.linterChecksList.innerHTML = checks.map(c => `
+          <li class="flex items-start gap-2 ${c.pass ? 'text-slate-700 dark:text-slate-300' : 'text-slate-500 dark:text-slate-400'}">
+            <span class="mt-0.5 shrink-0 ${c.pass ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}">
+              <i data-lucide="${c.pass ? 'check-circle-2' : 'alert-circle'}" class="w-3.5 h-3.5"></i>
+            </span>
+            <span>${escapeHtml(c.label)}${c.detail ? ` <span class="text-rose-500 font-medium">(${escapeHtml(c.detail)})</span>` : ''}</span>
+          </li>
+        `).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderLibrary() {
+        el.libraryCountBadge.textContent = state.library.length;
+        const q = (el.librarySearchInput.value || '').toLowerCase().trim();
+        const fwFilter = el.libraryFilterFramework.value;
+
+        const filtered = state.library.filter(item => {
+          const matchesFw = fwFilter === 'all' || item.framework === fwFilter;
+          const textBlob = `${item.title} ${Object.values(item.fields || {}).join(' ')}`.toLowerCase();
+          const matchesQ = !q || textBlob.includes(q);
+          return matchesFw && matchesQ;
+        });
+
+        if (filtered.length === 0) {
+          el.libraryGrid.innerHTML = '<div class="col-span-full text-center py-10 text-sm text-slate-400">No matching templates found.</div>';
+          return;
+        }
+
+        el.libraryGrid.innerHTML = filtered.map(item => {
+          const fwName = (FRAMEWORKS[item.framework] || {}).name || item.framework.toUpperCase();
+          const previewText = Object.values(item.fields || {}).find(v => v && v.trim()) || '';
+          return `
+            <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-3 hover:border-indigo-300 dark:hover:border-indigo-700 transition">
+              <div class="space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">${escapeHtml(item.title || 'Untitled Prompt')}</h3>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 shrink-0">${escapeHtml(fwName)}</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-3">${escapeHtml(previewText)}</p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                <span class="text-[11px] text-slate-400">${(item.examples || []).length} example(s)</span>
+                <div class="flex items-center gap-1.5">
+                  <button data-delete-library="${escapeHtml(item.id)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition" title="Delete template">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button data-load-library="${escapeHtml(item.id)}" class="px-3 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition">Load in Builder</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // Word-level LCS diff
+      function computeWordDiff(oldStr, newStr) {
+        const a = oldStr.split(/(\s+)/);
+        const b = newStr.split(/(\s+)/);
+        const m = a.length;
+        const n = b.length;
+        if (m * n > 250000) {
+          // Fallback to line diff for very large prompts
+          return [{ type: 'del', text: oldStr + '\n' }, { type: 'add', text: newStr }];
+        }
+        const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+        for (let i = m - 1; i >= 0; i--) {
+          for (let j = n - 1; j >= 0; j--) {
+            dp[i][j] = a[i] === b[j] ? 1 + dp[i + 1][j + 1] : Math.max(dp[i + 1][j], dp[i][j + 1]);
+          }
+        }
+        const res = [];
+        let i = 0, j = 0;
+        while (i < m && j < n) {
+          if (a[i] === b[j]) {
+            res.push({ type: 'same', text: a[i] });
+            i++; j++;
+          } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+            res.push({ type: 'del', text: a[i] });
+            i++;
+          } else {
+            res.push({ type: 'add', text: b[j] });
+            j++;
+          }
+        }
+        while (i < m) res.push({ type: 'del', text: a[i++] });
+        while (j < n) res.push({ type: 'add', text: b[j++] });
+        return res;
+      }
+
+      function renderSnapshotsAndDiff() {
+        el.snapshotCountBadge.textContent = state.snapshots.length;
+        if (state.snapshots.length === 0) {
+          el.snapshotsList.innerHTML = '<div class="text-xs text-slate-400 italic py-4 text-center">No snapshots captured yet.</div>';
+          el.diffBaseSelect.innerHTML = '<option value="">No snapshots</option>';
+          el.diffCompareSelect.innerHTML = '<option value="current">Current Builder</option>';
+          el.diffOutput.textContent = 'Capture at least one snapshot to compare against your current prompt.';
+          return;
+        }
+
+        el.snapshotsList.innerHTML = state.snapshots.map((snap, idx) => `
+          <div class="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold truncate">${escapeHtml(snap.label)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(snap.timestamp)} · ~${Math.ceil(snap.compiled.length / 4)} tok</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-restore-snap="${escapeHtml(snap.id)}" class="px-2 py-1 rounded text-[11px] font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700">Restore</button>
+              <button data-delete-snap="${escapeHtml(snap.id)}" class="p-1 rounded text-slate-400 hover:text-rose-600" title="Delete snapshot">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        const snapOptions = state.snapshots.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.label)} (${escapeHtml(s.timestamp)})</option>`).join('');
+        el.diffBaseSelect.innerHTML = snapOptions;
+        el.diffCompareSelect.innerHTML = `<option value="current">Current Builder</option>${snapOptions}`;
+
+        if (!state.diffBaseId || !state.snapshots.some(s => s.id === state.diffBaseId)) {
+          state.diffBaseId = state.snapshots[0].id;
+        }
+        el.diffBaseSelect.value = state.diffBaseId;
+        el.diffCompareSelect.value = state.diffCompareId;
+
+        const baseSnap = state.snapshots.find(s => s.id === state.diffBaseId);
+        const compareText = state.diffCompareId === 'current'
+          ? getActivePromptText()
+          : (state.snapshots.find(s => s.id === state.diffCompareId) || { compiled: '' }).compiled;
+
+        if (!baseSnap) return;
+        const diffTokens = computeWordDiff(baseSnap.compiled, compareText);
+        el.diffOutput.innerHTML = diffTokens.map(tok => {
+          if (tok.type === 'add') return `<span class="diff-add rounded px-0.5">${escapeHtml(tok.text)}</span>`;
+          if (tok.type === 'del') return `<span class="diff-del rounded px-0.5">${escapeHtml(tok.text)}</span>`;
+          return escapeHtml(tok.text);
+        }).join('');
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function populateCaseStudySelect() {
+        const fw = state.currentPrompt.framework || 'costar';
+        const matching = state.library.filter(item => item.framework === fw);
+        el.caseStudySelect.innerHTML = `<option value="">Choose a ${escapeHtml((FRAMEWORKS[fw] || {}).name || fw)} case study (${matching.length})...</option>` +
+          matching.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.title)}</option>`).join('');
+        if (matching.some(m => m.id === state.currentPrompt.id)) {
+          el.caseStudySelect.value = state.currentPrompt.id;
+        }
+      }
+
+      function syncBuilderControls() {
+        state.isCustomEdited = false;
+        state.customCompiledText = '';
+        const p = state.currentPrompt;
+        el.promptTitle.value = p.title || '';
+        el.frameworkSelect.value = p.framework || 'costar';
+        el.reasoningSelect.value = p.reasoning || 'none';
+        el.outputFormatSelect.value = p.outputFormat || 'markdown';
+        el.delimiterSelect.value = p.delimiter || 'markdown';
+        populateCaseStudySelect();
+        renderFrameworkFields();
+        renderExamples();
+        renderVariables();
+        renderOutputAndLinter();
+      }
+
+      function switchView(viewName) {
+        state.activeView = viewName;
+        ['builder', 'library', 'diff'].forEach(v => {
+          document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+        });
+        document.querySelectorAll('.view-tab').forEach(btn => {
+          const active = btn.dataset.view === viewName;
+          btn.className = active
+            ? 'view-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition flex items-center gap-1.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+            : 'view-tab px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+        });
+        if (viewName === 'library') renderLibrary();
+        if (viewName === 'diff') renderSnapshotsAndDiff();
+      }
+
+      // --- Event Listeners ---
+      document.querySelectorAll('.view-tab').forEach(btn => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      el.promptTitle.addEventListener('input', (e) => {
+        state.currentPrompt.title = e.target.value;
+      });
+
+      el.frameworkSelect.addEventListener('change', (e) => {
+        state.currentPrompt.framework = e.target.value;
+        populateCaseStudySelect();
+        renderFrameworkFields();
+        renderVariables();
+        renderOutputAndLinter();
+      });
+
+      el.caseStudySelect.addEventListener('change', (e) => {
+        const id = e.target.value;
+        if (!id) return;
+        const item = state.library.find(x => x.id === id);
+        if (item) {
+          state.currentPrompt = JSON.parse(JSON.stringify(item));
+          syncBuilderControls();
+          showToast(`Loaded "${item.title}"`);
+        }
+      });
+
+      el.reasoningSelect.addEventListener('change', (e) => {
+        state.currentPrompt.reasoning = e.target.value;
+        renderOutputAndLinter();
+      });
+
+      el.outputFormatSelect.addEventListener('change', (e) => {
+        state.currentPrompt.outputFormat = e.target.value;
+        renderOutputAndLinter();
+      });
+
+      el.delimiterSelect.addEventListener('change', (e) => {
+        state.currentPrompt.delimiter = e.target.value;
+        renderOutputAndLinter();
+      });
+
+      el.frameworkFieldsContainer.addEventListener('input', (e) => {
+        if (!e.target.classList.contains('framework-input')) return;
+        const key = e.target.dataset.fieldKey;
+        state.currentPrompt.fields[key] = e.target.value;
+        renderVariables();
+        renderOutputAndLinter();
+      });
+
+      el.variablesContainer.addEventListener('input', (e) => {
+        if (!e.target.classList.contains('variable-input')) return;
+        const name = e.target.dataset.varName;
+        if (!state.currentPrompt.variables) state.currentPrompt.variables = {};
+        state.currentPrompt.variables[name] = e.target.value;
+        renderOutputAndLinter();
+      });
+
+      document.getElementById('btnAddExample').addEventListener('click', () => {
+        if (!state.currentPrompt.examples) state.currentPrompt.examples = [];
+        state.currentPrompt.examples.push({ input: '', output: '' });
+        renderExamples();
+        renderOutputAndLinter();
+      });
+
+      el.examplesContainer.addEventListener('input', (e) => {
+        if (!e.target.classList.contains('example-input')) return;
+        const idx = Number(e.target.dataset.exampleIdx);
+        const part = e.target.dataset.examplePart;
+        state.currentPrompt.examples[idx][part] = e.target.value;
+        renderVariables();
+        renderOutputAndLinter();
+      });
+
+      el.examplesContainer.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-example]');
+        if (!btn) return;
+        const idx = Number(btn.dataset.removeExample);
+        state.currentPrompt.examples.splice(idx, 1);
+        renderExamples();
+        renderVariables();
+        renderOutputAndLinter();
+      });
+
+      document.querySelectorAll('.preview-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.previewMode = btn.dataset.previewMode;
+          document.querySelectorAll('.preview-mode-btn').forEach(b => {
+            const active = b.dataset.previewMode === state.previewMode;
+            b.className = active
+              ? 'preview-mode-btn px-2 py-0.5 rounded font-medium bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+              : 'preview-mode-btn px-2 py-0.5 rounded font-medium text-slate-600 dark:text-slate-300';
+          });
+          renderOutputAndLinter();
+        });
+      });
+
+      el.compiledPromptOutput.addEventListener('input', (e) => {
+        state.isCustomEdited = true;
+        state.customCompiledText = e.target.value;
+        renderOutputAndLinter();
+      });
+
+      document.getElementById('btnSyncFromBuilder').addEventListener('click', () => {
+        state.isCustomEdited = false;
+        state.customCompiledText = '';
+        renderOutputAndLinter();
+        showToast('Synced editor from builder fields');
+      });
+
+      document.getElementById('btnCopyPrompt').addEventListener('click', () => {
+        const text = getActivePromptText();
+        if (!text.trim()) {
+          showToast('Nothing to copy yet.', 'error');
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Prompt copied to clipboard')).catch(() => fallbackCopy(text));
+        } else {
+          fallbackCopy(text);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Prompt copied to clipboard');
+        } catch (e) {
+          showToast('Copy failed — select text manually.', 'error');
+        }
+        ta.remove();
+      }
+
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      function getPromptSlug() {
+        return (state.currentPrompt.title || 'prompt').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'prompt';
+      }
+
+      document.getElementById('btnExportPdf').addEventListener('click', () => {
+        const text = getActivePromptText();
+        if (!text.trim()) {
+          showToast('Nothing to export yet.', 'error');
+          return;
+        }
+        const title = state.currentPrompt.title || 'Untitled Prompt';
+        const fwName = (FRAMEWORKS[state.currentPrompt.framework] || {}).name || state.currentPrompt.framework;
+        if (window.jspdf && window.jspdf.jsPDF) {
+          const doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4' });
+          const margin = 48;
+          const pageWidth = doc.internal.pageSize.getWidth();
+          const pageHeight = doc.internal.pageSize.getHeight();
+          const maxWidth = pageWidth - margin * 2;
+          let y = margin;
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(16);
+          doc.text(title, margin, y);
+          y += 20;
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(100, 116, 139);
+          doc.text(`Framework: ${fwName}  |  Generated by PromptForge`, margin, y);
+          y += 16;
+
+          doc.setDrawColor(226, 232, 240);
+          doc.line(margin, y, pageWidth - margin, y);
+          y += 20;
+
+          doc.setFont('courier', 'normal');
+          doc.setFontSize(10);
+          doc.setTextColor(15, 23, 42);
+          const lines = doc.splitTextToSize(text, maxWidth);
+          lines.forEach(line => {
+            if (y > pageHeight - margin) {
+              doc.addPage();
+              y = margin;
+            }
+            doc.text(line, margin, y);
+            y += 14;
+          });
+
+          doc.save(`${getPromptSlug()}.pdf`);
+          showToast('Downloaded PDF');
+        } else {
+          window.print();
+        }
+      });
+
+      document.getElementById('btnExportWord').addEventListener('click', () => {
+        const text = getActivePromptText();
+        if (!text.trim()) {
+          showToast('Nothing to export yet.', 'error');
+          return;
+        }
+        const title = escapeHtml(state.currentPrompt.title || 'Untitled Prompt');
+        const fwName = escapeHtml((FRAMEWORKS[state.currentPrompt.framework] || {}).name || state.currentPrompt.framework);
+        const bodyHtml = escapeHtml(text).replace(/\n/g, '<br/>');
+        const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${title}</title><style>body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#1e293b;margin:36pt;}h1{font-size:18pt;color:#0f172a;margin-bottom:4pt;}.meta{font-size:9.5pt;color:#64748b;margin-bottom:16pt;border-bottom:1px solid #cbd5e1;padding-bottom:8pt;}.prompt-body{font-family:Consolas,monospace;font-size:10pt;background:#f8fafc;padding:12pt;border:1px solid #e2e8f0;white-space:pre-wrap;}</style></head><body><h1>${title}</h1><div class="meta">Framework: ${fwName} &bull; Generated by PromptForge</div><div class="prompt-body">${bodyHtml}</div></body></html>`;
+        downloadFile(`${getPromptSlug()}.doc`, wordHtml, 'application/msword');
+        showToast('Downloaded Word document (.doc)');
+      });
+
+      document.getElementById('btnExportMd').addEventListener('click', () => {
+        downloadFile(`${getPromptSlug()}.md`, getActivePromptText(), 'text/markdown');
+        showToast('Exported Markdown file');
+      });
+
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const slug = (state.currentPrompt.title || 'prompt').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'prompt';
+        downloadFile(`${slug}.json`, JSON.stringify(state.currentPrompt, null, 2), 'application/json');
+        showToast('Exported JSON template');
+      });
+
+      // Import modal
+      document.getElementById('btnImportJson').addEventListener('click', () => {
+        el.importJsonTextarea.value = '';
+        el.importModal.classList.remove('hidden');
+        el.importModal.classList.add('flex');
+      });
+
+      function closeImportModal() {
+        el.importModal.classList.add('hidden');
+        el.importModal.classList.remove('flex');
+      }
+
+      document.getElementById('btnCloseImportModal').addEventListener('click', closeImportModal);
+      document.getElementById('btnCancelImport').addEventListener('click', closeImportModal);
+      document.getElementById('btnConfirmImport').addEventListener('click', () => {
+        try {
+          const parsed = JSON.parse(el.importJsonTextarea.value);
+          if (!parsed || typeof parsed !== 'object' || !parsed.fields) {
+            showToast('Invalid PromptForge JSON structure.', 'error');
+            return;
+          }
+          state.currentPrompt = {
+            id: parsed.id || `prompt-${Date.now()}`,
+            title: parsed.title || 'Imported Prompt',
+            framework: FRAMEWORKS[parsed.framework] ? parsed.framework : 'costar',
+            reasoning: parsed.reasoning || 'none',
+            outputFormat: parsed.outputFormat || 'markdown',
+            delimiter: parsed.delimiter || 'markdown',
+            fields: parsed.fields || {},
+            variables: parsed.variables || {},
+            examples: Array.isArray(parsed.examples) ? parsed.examples : []
+          };
+          syncBuilderControls();
+          closeImportModal();
+          showToast('Prompt imported');
+        } catch (err) {
+          showToast('Invalid JSON syntax.', 'error');
+        }
+      });
+
+      // New & Save
+      document.getElementById('btnNewPrompt').addEventListener('click', () => {
+        state.currentPrompt = {
+          id: `prompt-${Date.now()}`,
+          title: 'Untitled Prompt',
+          framework: 'costar',
+          reasoning: 'none',
+          outputFormat: 'markdown',
+          delimiter: 'markdown',
+          fields: {},
+          variables: {},
+          examples: []
+        };
+        syncBuilderControls();
+        switchView('builder');
+        showToast('Started a blank prompt');
+      });
+
+      document.getElementById('btnSaveToLibrary').addEventListener('click', () => {
+        const copy = JSON.parse(JSON.stringify(state.currentPrompt));
+        if (!copy.id || copy.isStarter) {
+          copy.id = `prompt-${Date.now()}`;
+          delete copy.isStarter;
+        }
+        const existingIdx = state.library.findIndex(item => item.id === copy.id);
+        if (existingIdx >= 0) {
+          state.library[existingIdx] = copy;
+        } else {
+          state.library.unshift(copy);
+        }
+        state.currentPrompt.id = copy.id;
+        safeSetStorage(STORAGE_KEYS.LIBRARY, state.library);
+        el.libraryCountBadge.textContent = state.library.length;
+        showToast('Saved to Library');
+      });
+
+      // Library interactions
+      el.librarySearchInput.addEventListener('input', renderLibrary);
+      el.libraryFilterFramework.addEventListener('change', renderLibrary);
+
+      el.libraryGrid.addEventListener('click', (e) => {
+        const loadBtn = e.target.closest('[data-load-library]');
+        if (loadBtn) {
+          const item = state.library.find(x => x.id === loadBtn.dataset.loadLibrary);
+          if (item) {
+            state.currentPrompt = JSON.parse(JSON.stringify(item));
+            syncBuilderControls();
+            switchView('builder');
+            showToast(`Loaded "${item.title}"`);
+          }
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-library]');
+        if (delBtn) {
+          const id = delBtn.dataset.deleteLibrary;
+          state.library = state.library.filter(x => x.id !== id);
+          safeSetStorage(STORAGE_KEYS.LIBRARY, state.library);
+          renderLibrary();
+          showToast('Removed from Library');
+        }
+      });
+
+      // Snapshots
+      function captureSnapshot() {
+        const compiled = getActivePromptText();
+        if (!compiled.trim()) {
+          showToast('Cannot snapshot an empty prompt.', 'error');
+          return;
+        }
+        const snap = {
+          id: `snap-${Date.now()}`,
+          label: `${state.currentPrompt.title || 'Untitled'} (v${state.snapshots.length + 1})`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          compiled,
+          stateCopy: JSON.parse(JSON.stringify(state.currentPrompt))
+        };
+        state.snapshots.unshift(snap);
+        state.diffBaseId = snap.id;
+        safeSetStorage(STORAGE_KEYS.SNAPSHOTS, state.snapshots);
+        el.snapshotCountBadge.textContent = state.snapshots.length;
+        if (state.activeView === 'diff') renderSnapshotsAndDiff();
+        showToast('Snapshot captured');
+      }
+
+      document.getElementById('btnSnapshot').addEventListener('click', captureSnapshot);
+      document.getElementById('btnSnapshotFromDiff').addEventListener('click', captureSnapshot);
+
+      el.diffBaseSelect.addEventListener('change', (e) => {
+        state.diffBaseId = e.target.value;
+        renderSnapshotsAndDiff();
+      });
+
+      el.diffCompareSelect.addEventListener('change', (e) => {
+        state.diffCompareId = e.target.value;
+        renderSnapshotsAndDiff();
+      });
+
+      el.snapshotsList.addEventListener('click', (e) => {
+        const restoreBtn = e.target.closest('[data-restore-snap]');
+        if (restoreBtn) {
+          const snap = state.snapshots.find(s => s.id === restoreBtn.dataset.restoreSnap);
+          if (snap && snap.stateCopy) {
+            state.currentPrompt = JSON.parse(JSON.stringify(snap.stateCopy));
+            syncBuilderControls();
+            switchView('builder');
+            showToast(`Restored ${snap.label}`);
+          }
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-snap]');
+        if (delBtn) {
+          state.snapshots = state.snapshots.filter(s => s.id !== delBtn.dataset.deleteSnap);
+          safeSetStorage(STORAGE_KEYS.SNAPSHOTS, state.snapshots);
+          renderSnapshotsAndDiff();
+          showToast('Snapshot deleted');
+        }
+      });
+
+      document.getElementById('btnThemeToggle').addEventListener('click', () => {
+        state.darkMode = !state.darkMode;
+        safeSetStorage(STORAGE_KEYS.THEME, state.darkMode);
+        applyTheme();
+      });
+
+      // --- Initial Boot ---
+      applyTheme();
+      syncBuilderControls();
+      el.libraryCountBadge.textContent = state.library.length;
+      el.snapshotCountBadge.textContent = state.snapshots.length;
+    })();
+  </script>
+</body>
+</html>
